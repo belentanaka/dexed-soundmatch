@@ -10,7 +10,7 @@ import sys
 
 import auraloss
 import torch
-from dexed import Patch, Preset, DexedSynth
+from dexed import Patch, DexedSynth
 
 SAMPLE_RATE = 44100
 MIDI_NOTE = 60
@@ -22,7 +22,7 @@ synth = DexedSynth(sample_rate=SAMPLE_RATE)
 mrstft = auraloss.freq.MultiResolutionSTFTLoss(sample_rate=synth.sample_rate)
 
 def render(preset):
-    synth.load_preset(preset)
+    synth.load_patch(preset)
     audio = synth.render(
         midi_note=MIDI_NOTE,
         velocity=VELOCITY,
@@ -36,15 +36,13 @@ patch1.algorithm = 0
 patch1.feedback = 0
 patch1.op[4].output_level = 0
 patch1.op[5].output_level = 0
-preset1 = patch1.to_preset()
 
 patch2 = copy.deepcopy(patch1)
 patch2.op[0].frequency_coarse = 2
-preset2 = patch2.to_preset()
 
-audio1a = render(preset1)
-audio1b = render(preset1)
-audio2 = render(preset2)
+audio1a = render(patch1)
+audio1b = render(patch1)
+audio2 = render(patch2)
 
 same_loss = mrstft(audio1a, audio1b)
 diff_loss = mrstft(audio1a, audio2)

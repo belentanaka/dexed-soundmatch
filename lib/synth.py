@@ -16,8 +16,8 @@ class Synth:
     def __init__(self):
         self._synth = DexedSynth(sample_rate=self.SAMPLE_RATE)
 
-    def render(self, preset):
-        self._synth.load_preset(preset)
+    def render(self, patch):
+        self._synth.load_patch(patch)
         return self._synth.render(
             midi_note=self.MIDI_NOTE,
             velocity=self.VELOCITY,
