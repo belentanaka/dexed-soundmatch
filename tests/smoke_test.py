@@ -9,9 +9,8 @@ import copy
 import sys
 
 import auraloss
-import numpy as np
 import torch
-from dexed import Patch, DexedSynth
+from dexed import Patch, Preset, DexedSynth
 
 SAMPLE_RATE = 44100
 MIDI_NOTE = 60
@@ -20,7 +19,7 @@ NOTE_DURATION = 1.5
 RENDER_DURATION = 2.0
 
 synth = DexedSynth(sample_rate=SAMPLE_RATE)
-mrstft = auraloss.freq.MultiResolutionSTFTLoss(sample_rate=SAMPLE_RATE)
+mrstft = auraloss.freq.MultiResolutionSTFTLoss(sample_rate=synth.sample_rate)
 
 def render(preset):
     synth.load_preset(preset)
