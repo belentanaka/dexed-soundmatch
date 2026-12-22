@@ -21,8 +21,8 @@ RENDER_DURATION = 2.0
 synth = DexedSynth(sample_rate=SAMPLE_RATE)
 mrstft = auraloss.freq.MultiResolutionSTFTLoss(sample_rate=synth.sample_rate)
 
-def render(preset):
-    synth.load_patch(preset)
+def render(patch):
+    synth.load_patch(patch)
     audio = synth.render(
         midi_note=MIDI_NOTE,
         velocity=VELOCITY,
