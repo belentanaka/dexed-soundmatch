@@ -1,7 +1,7 @@
 """Dexed synthesizer wrapper for rendering candidate presets.
 
-Centralizes the fixed render settings (sample rate, MIDI note, velocity, note duration,
-render duration). Renders audio as a NumPy array.
+Centralizes the fixed render settings (sample rate, MIDI note, velocity, note
+duration, render duration). Renders audio as a NumPy array.
 """
 
 from dexed import DexedSynth
@@ -16,8 +16,13 @@ class Synth:
     def __init__(self):
         self._synth = DexedSynth(sample_rate=self.SAMPLE_RATE)
 
-    def render(self, patch):
+    def load_patch(self, patch):
         self._synth.load_patch(patch)
+    
+    def load_preset(self, preset):
+        self._synth.load_preset(preset)
+
+    def render(self):
         return self._synth.render(
             midi_note=self.MIDI_NOTE,
             velocity=self.VELOCITY,
