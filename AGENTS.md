@@ -21,7 +21,16 @@ spectral distance computed with auraloss; parameter error is diagnostic only.
 - LFO, pitch envelope, sensitivities, keyboard scaling, transpose, and
   frequency mode (ratio) are fixed.
 - Operators are unlocked one at a time, giving four tests with 12, 24, 36, and
-  48 free parameters. The unlocking order is not yet finalized.
+  48 free parameters. The settled unlocking order is proposal operators
+  `1, 2, 3, 4` (zero-based indices `0, 1, 2, 3`).
+- Candidate operators that are not yet unlocked are silent: their output level
+  is fixed at 0 in the shared base preset. In DX7 algorithm 1, zero-based
+  indices 0 and 2 are carriers, index 1 modulates carrier 0, and index 3
+  modulates carrier 2. Thus a modulator can only be audibly utilized when its
+  carrier is also active. The four tests are: (1) carrier op 1 alone, which
+  necessarily renders a pure sine with an amplitude envelope; (2) the complete
+  op 2 -> op 1 FM pair; (3) that FM pair plus unmodulated carrier op 3;
+  (4) two complete FM pairs (op 2 -> op 1 and op 4 -> op 3).
 - Each render is intended to be one 2-second note at fixed pitch and velocity.
 - Each test has eight targets generated from that test's free parameters. The
   design is 4 tests x 8 targets x 5 seeds x 2 methods = 320 runs.
@@ -61,8 +70,9 @@ configuration, but the GA genome and rendering path are normalized floats and
 
 ## Current implementation
 
-The repository is in early development. Several modules are incomplete drafts
-and must not be treated as working or authoritative.
+The repository is in early development. `lib/random_search.py` and the
+experiment runners are not implemented yet and must not be treated as
+authoritative.
 
 - `lib/synth.py`: working `Synth` wrapper around `DexedSynth`. Centralizes
   render constants and exposes `load_patch`, `load_preset`, and `render`.
@@ -88,8 +98,38 @@ and must not be treated as working or authoritative.
 - `tests/test_ga_search.py`: unittest suite for the GA using synthetic
   objectives. Run with `PYTHONPATH=. .venv/bin/python -m unittest
   tests.test_ga_search -v`.
+- `lib/base_preset.py`: working canonical fixed base preset shared by target
+  generation and (future) experiment evaluation. `make_base_preset()` fixes
+  algorithm 0, feedback 0, transpose 24, key sync on, zero LFO depths, neutral
+  pitch envelope and operator sensitivities/scaling, and `output_level=0` on
+  all six operators; active operators get their output level from the genome.
+- `lib/target_quality.py`: working pure-NumPy audio and causal-utilization
+  gates. Checks non-silence/loudness band, sustained activity, clean release
+  tail and endpoint, DC offset, spectral centroid, high-frequency power share,
+  spectral flatness, carrier solo RMS contribution, and modulator short-time
+  spectral total-variation distance under output-level ablation. Structural
+  checks enforce carrier-before-modulator active sets and output-level
+  silence of inactive operators.
+- `lib/target_gen.py`: working deterministic target generator. Uses role-based
+  native priors (same carrier/modulator prior regardless of test), fixed
+  candidate pools with per-candidate seeds, multiprocessing, stratified
+  farthest-point selection, canonical re-validation, and atomic artifact
+  writing. Saves manifest, compact `targets.npz`, per-target `.npy`/`.wav`
+  audio, pool summary, and per-candidate audit logs. Records optional MRSTFT
+  diagnostics the proper way: `mrstft(candidate, target)` with target second.
+  `load_target_manifest()` verifies saved render constants and base-preset hash
+  against current fixed settings for future experiment runners.
+- `exp/generate_targets.py`: working CLI for pilot or main target generation;
+  refuses to overwrite an existing output directory.
+- `tests/test_target_quality.py` and `tests/test_target_gen.py`: unittest
+  suites for gates, sampling, selection, reproducible generation across
+  workers, and artifact writing. Run with `PYTHONPATH=. .venv/bin/python -m
+  unittest tests.test_target_quality tests.test_target_gen -v`.
 - `lib/random_search.py`: empty.
-- `exp/`: no implementation or results yet.
+- `exp/`: target generation implemented; GA/random-search experiment runners
+  and results are not implemented yet. Pilot target runs use separate seeds
+  and output directories (e.g. under ignored `results/`); main targets have
+  not been generated yet.
 - There is no dependency manifest or installed package yet. `.venv/` is
   ignored. DEAP remains installed but is no longer used by the project.
 
@@ -108,9 +148,18 @@ note has not been reconciled.
   `.venv/bin/python tests/smoke_test.py`.
 - Once code imports local `lib` modules, the repository root must be on the
   import path (for example `PYTHONPATH=.`) or the project must be installed.
+  The target-generation CLI inserts the repository root itself.
+- Generate pilot targets (example; use a fresh seed/output directory):
+  `.venv/bin/python exp/generate_targets.py --seed 999 --out-dir
+  results/targets_pilot_seed999 --workers 4`.
+- Run the target test suites:
+  `PYTHONPATH=. .venv/bin/python -m unittest tests.test_target_quality
+  tests.test_target_gen -v`.
 - auraloss 0.4.0 provides `MultiResolutionSTFTLoss`, not
   `MultiScaleSTFTLoss`. The smoke script uses MRSTFT; the final experiment's
-  loss class and settings are not yet fixed.
+  loss class and settings are not yet fixed. Its spectral-convergence term
+  divides by the second argument (`target`), and silent-audio behavior is
+  strongly asymmetric, so always pass candidate first and target second.
 
 ## Working rules
 
@@ -123,6 +172,11 @@ note has not been reconciled.
   reproducible.
 - Preserve raw run logs; do not overwrite main results with pilot runs.
 - Do not infer finalized design from unfinished modules or draft constants.
+- Target generation: main targets must be generated from a frozen
+  `TargetGenConfig` version and committed seed into a fresh output directory.
+  Calibrate priors/gates/pool size only on pilot seeds and listening checks.
+  Never select or replace main targets based on GA or random-search outcomes.
+  Keep GA-calibration targets disjoint from main targets.
 - Update this file when implementation status or settled decisions change.
 
 ## Open decisions
@@ -130,11 +184,16 @@ note has not been reconciled.
 - Final calibrated GA values for population size, children per generation,
   generations (and therefore evaluation budget), block-inheritance
   probability, SBX eta, and mutation eta.
-- Exact values for fixed pitch, velocity, render durations, and neutral fixed
-  LFO/pitch/sensitivity settings.
-- Operator unlocking order.
+- Final render durations (in particular reconciling the current 1.5 s held
+  note in `lib/synth.py` with the proposal's 2 s note) and any change to fixed
+  pitch/velocity. Target manifests store render constants so mismatches can be
+  detected.
+- Calibration and freezing of target-generation priors, gate thresholds,
+  strata thresholds, candidate pool size, and the main target seed; current
+  values are pilot starting points (`pilot-v1`).
 - Final spectral-loss class and parameters.
-- Success criterion for a match and target-validation rules.
+- Final success criterion for a match (target quality/utilization validation
+  rules are settled in `lib/target_quality.py`).
 - Whether exact duplicate native presets are cached or re-evaluated, and how
   that affects the evaluation budget. The current GA evaluates every
   candidate and allows duplicate survivors.
