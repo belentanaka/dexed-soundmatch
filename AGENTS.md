@@ -25,7 +25,9 @@ spectral distance computed with auraloss; parameter error is diagnostic only.
 - Each render is intended to be one 2-second note at fixed pitch and velocity.
 - Each test has eight targets generated from that test's free parameters. The
   design is 4 tests x 8 targets x 5 seeds x 2 methods = 320 runs.
-- GA and random search each receive the same 10,000-evaluation budget.
+- GA and random search each receive the same evaluation budget per run.
+  The budget is provisional and determined by the final calibrated GA
+  configuration; the current implementation default is 20,100 evaluations.
 - Fitness and final evaluation use the same loss configuration. Log
   best-so-far fitness at every evaluation.
 - GA settings are provisional until calibrated on separate calibration
@@ -73,20 +75,28 @@ and must not be treated as working or authoritative.
   `(field, *indices)` keys with partial indexing; `decode` validates normalized
   genomes, quantizes free slots, and preserves frozen slots. Only continuous
   fields in `Preset.SCALES` can be free; categorical fields stay fixed.
-- `lib/ga_search.py`: unfinished draft with normalized float initialization and
-  uniform crossover. Evaluation, mutation, selection, and decoding are not
-  implemented. Its hyperparameter constants are not final.
+- `lib/ga_search.py`: working `GASearch` over normalized float genomes with
+  an injected `evaluate(genome) -> float` objective; it does not render audio
+  or decode presets. Implements generational `(mu + lambda)` selection with
+  fixed generations, binary tournament parent selection, independent
+  operator-block inheritance or SBX, and bounded polynomial mutation at
+  probability `1/N`. Initialization is independent uniform sampling in
+  normalized genome space. Every candidate is evaluated and counts toward the
+  budget; duplicate filtering and caching are not applied. `GAConfig`
+  defaults (`mu=100`, `lam=100`, `n_gen=200`, 20,100 evaluations) and
+  variation parameters are provisional calibration values.
+- `tests/test_ga_search.py`: unittest suite for the GA using synthetic
+  objectives. Run with `PYTHONPATH=. .venv/bin/python -m unittest
+  tests.test_ga_search -v`.
 - `lib/random_search.py`: empty.
 - `exp/`: no implementation or results yet.
-- There is no dependency manifest, installed package, or pytest suite yet.
-  `.venv/` is ignored.
+- There is no dependency manifest or installed package yet. `.venv/` is
+  ignored. DEAP remains installed but is no longer used by the project.
 
 Current render constants in `lib/synth.py` are `SAMPLE_RATE=44100`,
 `MIDI_NOTE=60`, `VELOCITY=100`, `NOTE_DURATION=1.5`, and
 `RENDER_DURATION=2.0`. The 1.5-second held note versus the proposal's 2-second
-note has not been reconciled. Current `GASearch` constants such as population
-200 and 100 generations are provisional drafts and conflict with the
-proposal's original numbers.
+note has not been reconciled.
 
 ## Environment and commands
 
@@ -117,14 +127,14 @@ proposal's original numbers.
 
 ## Open decisions
 
-- Sampling normalized genes uniformly in `[0, 1]` versus sampling native
-  integers and normalizing them (which changes rounding probabilities).
-- GA population size, children per generation, generations, parent selection,
-  crossover operator, mutation operator and rates.
+- Final calibrated GA values for population size, children per generation,
+  generations (and therefore evaluation budget), block-inheritance
+  probability, SBX eta, and mutation eta.
 - Exact values for fixed pitch, velocity, render durations, and neutral fixed
   LFO/pitch/sensitivity settings.
 - Operator unlocking order.
 - Final spectral-loss class and parameters.
 - Success criterion for a match and target-validation rules.
 - Whether exact duplicate native presets are cached or re-evaluated, and how
-  that affects the evaluation budget.
+  that affects the evaluation budget. The current GA evaluates every
+  candidate and allows duplicate survivors.
